@@ -810,7 +810,15 @@ package final class MenuHost {
     /// Revisit only the hosts captured at opening, including after UIKit detaches one.
     package func rehostPopovers() {
         guard !agentOpen.isEmpty else { return }
-        for entry in agentOpen.values.sorted(by: { $0.order < $1.order }) { lift(entry) }
+        for entry in agentOpen.values.sorted(by: { $0.order < $1.order }) { relift(entry) }
+    }
+    /// Lifts `entry` again outside `sync` where `sync` still would: its popover open and painted under its name, the
+    /// incarnation it opened, and no confirmation (`sync` hides one; it shows as UIKit's alert).
+    func relift(_ entry: Lifted) { if lifts(entry) { lift(entry) } }
+    func lifts(_ entry: Lifted) -> Bool {
+        guard let presenter, let pop = entry.popover, presenter.views[pop.id] === pop, pop.incarnation == entry.incarnation,
+              pop.props["popover"] != nil, !isConfirmation(pop), let name = pop.props["id"] else { return false }
+        return agentOpen[name] === entry
     }
     package func replacePopoverHost(_ old: UIViewController, with controller: UIViewController) {
         for entry in agentOpen.values { entry.layer.replaceHost(old, with: controller) }
@@ -827,18 +835,12 @@ package final class MenuHost {
         if checking, entry.substitutesMenu { entry.checkHidden = true }
         #endif
         if pop.isHidden != entry.checkHidden { pop.isHidden = entry.checkHidden }
-        var placement = entry.layer.bounds
-        if let top = presenter.keyboardTop {
-            let end = entry.layer.convert(CGPoint(x: 0, y: top), from: nil).y
-            placement.size.height = max(0, min(placement.maxY, end) - placement.minY)
-        }
-        defer {
-            if presenter.keyboardTop != nil {
-                let height = pop.bounds.height
-                let y = max(placement.minY + height / 2, min(pop.center.y, placement.maxY - height / 2))
-                if pop.center.y != y { pop.center.y = y }
-            }
-        }
+        // Over the keys when the opening may lie there, else above them (KeysCoverIOS.swift)
+        placeOverOrAboveKeys(entry, pop) { place(entry, pop, in: $0) }
+    }
+
+    private func place(_ entry: Lifted, _ pop: NodeView, in placement: CGRect) {
+        guard let presenter else { return }
         let opener = entry.source.flatMap { presenter.views[$0] }
         guard let source = opener, source.window != nil else {
             // An opener out of the window for now (its sheet leaving) keeps the place it gave; one gone
