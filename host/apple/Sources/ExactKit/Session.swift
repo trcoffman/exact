@@ -143,6 +143,9 @@ public final class ExactApp {
     package private(set) var connection: (any PlanConnection)?
     private init() {
         WidgetContainer.configure()
+        #if os(iOS)
+        KeyboardWindow.watch() // before any Exact editor takes the keys (KeysCoverIOS.swift)
+        #endif
         #if canImport(UIKit)
         let fallback = Bundle.main.bundlePath
         #else

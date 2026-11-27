@@ -828,18 +828,9 @@ package final class MenuHost {
         if checking, entry.substitutesMenu { entry.checkHidden = true }
         #endif
         if pop.isHidden != entry.checkHidden { pop.isHidden = entry.checkHidden }
-        var placement = entry.layer.bounds
-        if let top = presenter.keyboardTop {
-            let end = entry.layer.convert(CGPoint(x: 0, y: top), from: nil).y
-            placement.size.height = max(0, min(placement.maxY, end) - placement.minY)
-        }
-        defer {
-            if presenter.keyboardTop != nil {
-                let height = pop.bounds.height
-                let y = max(placement.minY + height / 2, min(pop.center.y, placement.maxY - height / 2))
-                if pop.center.y != y { pop.center.y = y }
-            }
-        }
+        // Above the keys, or over them when it may lie there (KeysCoverIOS.swift)
+        let (placement, keys) = keysPlacement(entry, pop)
+        defer { keysPlaced(entry, pop, in: placement, claim: keys) }
         let opener = entry.source.flatMap { presenter.views[$0] }
         guard let source = opener, source.window != nil else {
             // An opener out of the window for now (its sheet leaving) keeps the place it gave; one gone

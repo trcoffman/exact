@@ -25,6 +25,14 @@ package final class PopoverLayer: UIView {
     private weak var popover: UIView?
     var rehost: (() -> Void)?
     private var mounting = false
+    #if os(iOS)
+    /// The keys it lies over, clear in their window, their picture under its popover (KeysCoverIOS.swift).
+    var keysCover: KeysCover? {
+        didSet { if oldValue !== keysCover { oldValue?.remove() } }
+    }
+    /// Its cover's ground went this opening: it stays above the keys till it closes.
+    var keysSpent = false
+    #endif
 
     package init(presenter: Presenter, order: Int, popover: UIView) {
         hosts = presenter.dialogs.controllers(holding: popover).reversed().map { Host(controller: $0) }
@@ -82,8 +90,19 @@ package final class PopoverLayer: UIView {
         if frame != place { frame = place }
     }
 
+    #if os(iOS)
+    // Out of its page as the popover closes: the keys come back with it
+    package override func removeFromSuperview() {
+        keysCover = nil
+        super.removeFromSuperview()
+    }
+    #endif
+
     package override func didMoveToWindow() {
         super.didMoveToWindow()
+        #if os(iOS)
+        if window == nil, !mounting, keysCover?.isLaid == true { keysCover?.retire() } // out of its window: the keys come back now
+        #endif
         if !mounting, window == nil, superview != nil { rehost?() }
     }
 
