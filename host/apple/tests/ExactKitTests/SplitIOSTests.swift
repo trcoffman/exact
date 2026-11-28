@@ -447,6 +447,7 @@ final class SplitIOSTests: XCTestCase {
             split.controller.view.layoutIfNeeded()
             let material = style == .sidebar
             until("the grounds under the style \(style.rawValue)") { grounds() == (material ? [0, 0, 0, 0] : [1, 1, 1, 1]) }
+            XCTAssertEqual(grounds(), material ? [0, 0, 0, 0] : [1, 1, 1, 1], "style \(style.rawValue)")
         }
     }
 
