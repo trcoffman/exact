@@ -38,19 +38,23 @@ package final class KeyboardSampleIOS {
         return sampler
     }
 
-    /// The scrollers whose interactive drags hold this window's dismiss padding, oldest first, each with its padding in
-    /// the window's points (`hold`).
-    private var holds: [(scroll: Held, padding: CGFloat)] = []
+    /// The scrollers whose interactive drags hold this window's dismiss padding, oldest first, each with what gives its
+    /// padding in the window's points (`hold`).
+    private var holds: [(scroll: Held, padding: () -> CGFloat)] = []
     private struct Held { weak var scroll: UIScrollView? }
 
     /// `scroll`'s drag holds the window's dismiss padding (LLP 1123 D7). UIKit keeps one per window, the value of the
     /// last guide whose value changed, from any view in the window but the window itself, and reads it throughout a
-    /// drag, so Exact writes it on this one guide only: the padding of the newest drag that holds it, and 0 once none
-    /// does (§"Evidence: measured on expo/exact", "Keyboard dismissal"). A drag that holds it again keeps its place.
-    package func hold(_ padding: CGFloat, for scroll: UIScrollView) {
+    /// drag, so Exact writes it on this one guide only: the padding of the newest drag that holds it, asked of it as the
+    /// padding settles, and 0 once none does (§"Evidence: measured on expo/exact", "Keyboard dismissal"). A drag that
+    /// holds it again keeps its place.
+    package func hold(for scroll: UIScrollView, padding: @escaping () -> CGFloat) {
         if let i = holds.firstIndex(where: { $0.scroll.scroll === scroll }) { holds[i].padding = padding } else { holds.append((Held(scroll: scroll), padding)) }
         settlePadding()
     }
+
+    /// `hold` with a padding that stays as given.
+    package func hold(_ padding: CGFloat, for scroll: UIScrollView) { hold(for: scroll) { padding } }
 
     /// `scroll`'s drag ended, was cancelled or failed: it holds the padding no longer (`nil` for one already gone).
     package func release(_ scroll: UIScrollView?) {
@@ -66,7 +70,7 @@ package final class KeyboardSampleIOS {
     private func settlePadding() {
         let window = following.window
         holds.removeAll { $0.scroll.scroll.map { $0.window !== window } ?? true }
-        let padding = holds.last?.padding ?? 0
+        let padding = holds.last?.padding() ?? 0
         let guide = following.keyboardLayoutGuide
         if guide.keyboardDismissPadding != padding { guide.keyboardDismissPadding = padding }
     }

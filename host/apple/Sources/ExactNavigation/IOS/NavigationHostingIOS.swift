@@ -5,6 +5,13 @@
 import UIKit
 import ExactKit
 
+#if os(iOS)
+/// The bar's search, the field's delegate, is the field's owner as the keyboard's drag asks it (LLP 1123 D7).
+extension HeaderSearch: BarSearchOwner {
+    var searchItem: UINavigationItem? { item }
+}
+#endif
+
 extension RouteController: RouteSurface {
     var headerSearchEditor: UIView? {
         #if os(iOS)

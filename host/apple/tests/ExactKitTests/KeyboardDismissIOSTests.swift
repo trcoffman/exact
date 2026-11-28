@@ -2,6 +2,7 @@
 import UIKit
 import XCTest
 @testable import ExactKit
+@testable import ExactNavigation
 
 /// A scroller's keyboard dismiss padding (LLP 1123 D7): the window's one padding, which the newest interactive drag
 /// holds until it ends, and a real drag that starts the keyboard following that far above it.
@@ -101,9 +102,10 @@ final class KeyboardDismissIOSTests: XCTestCase {
     }
 
     /// A route bar's search field is part of the keys for their dismissal
-    /// only where UIKit carries it onto them: an integrated search, out of the
-    /// navigation bar while it edits (the toolbar's on an iPhone); a stacked
-    /// one, which the bar keeps at the top, is not.
+    /// only where UIKit carries it onto them, with the keys up: an integrated
+    /// search, out of every navigation bar and resting on the keys while it
+    /// edits (the toolbar's on an iPhone); a stacked one, which the bar keeps
+    /// at the top, is not.
     func testABarSearchFieldIsTheKeysOnlyWhereUIKitCarriesItOntoThem() throws {
         guard let scene = hostedWindowScene() else { throw missing("scene", "UIKit places a search field only in a scene") }
         guard #available(iOS 26.0, *) else { throw XCTSkip("integrated search is iOS 26's") }
@@ -119,14 +121,100 @@ final class KeyboardDismissIOSTests: XCTestCase {
             window.rootViewController = nav
             window.makeKeyAndVisible()
             defer { window.endEditing(true); window.isHidden = true }
+            let sampler = KeyboardSampleIOS.install(in: window)
             waitFor("the list shows", cap: 5) { list.viewIfLoaded?.window != nil }
             search.isActive = true
             let field = search.searchBar.searchTextField
-            waitFor("the field edits", cap: 5) { field.isFirstResponder || (field.window != nil && field.becomeFirstResponder()) }
-            waitForRunLoop(seconds: 1)
-            let carried = KeyboardDrag.carriedOnKeys(field, item: list.navigationItem, bar: nav.navigationBar)
-            XCTAssertEqual(carried, placement == .integrated, "\(placement.rawValue): realized \(list.navigationItem.searchBarPlacement.rawValue)")
+            try focus(field, in: window, sampler: sampler)
+            let keys = try XCTUnwrap(sampler.sample).frame
+            let carried = KeyboardDrag.carriedOnKeys(field, item: list.navigationItem, keys: keys, in: window)
+            print("BARFIELD measured \(placement.rawValue): realized \(list.navigationItem.searchBarPlacement.rawValue), in a navigation bar \(sequence(first: field as UIView, next: { $0.superview }).contains { $0 is UINavigationBar }), field \(field.convert(field.bounds, to: window)), keys \(keys), window \(window.bounds.size)")
+            XCTAssertEqual(carried, placement == .integrated,
+                           "\(placement.rawValue): realized \(list.navigationItem.searchBarPlacement.rawValue), field \(field.convert(field.bounds, to: window)), keys \(keys)")
         }
+    }
+
+    /// A real drag of a route's scroller under its bar's search field that
+    /// UIKit carried onto the keys (LLP 1123 D7, `bar-field-drag.contract`):
+    /// with no padding of its own the window holds the field's top, and the
+    /// keys follow a finger that crosses it though it never reaches them; with
+    /// a larger padding of its own the window holds that.
+    func testTheKeysFollowADragFromTheTopOfABarFieldTheyCarry() throws {
+        guard let scene = hostedWindowScene() else { throw missing("scene", "a real drag reaches UIKit") }
+        guard #available(iOS 26.0, *) else { throw XCTSkip("integrated search is iOS 26's") }
+        guard ProcessInfo.processInfo.environment["EXACT_TOUCH_PORT"] != nil else {
+            throw missing("touch", "the keys follow a real drag of the scroller")
+        }
+        let plan = try fixturePlan("BAR_FIELD_DRAG")
+        let touch = try TouchRunner(self)
+        let session = ExactApp.shared.makeSession(label: "bar-field-drag")
+        let view = ExactView(session: session), host = UIViewController()
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { touch.connection.cancel(); window.endEditing(true); window.isHidden = true; session.destroy() }
+        host.view.addSubview(view)
+        XCTAssertNil(session.boot(plan: plan, size: window.bounds.size).error)
+        view.frame = host.view.bounds
+        view.layoutIfNeeded()
+        let p = session.presenter
+        let route = { p.navigationHost.primaryNavigation?.topViewController as? RouteController }
+        waitFor("the route's search is the bar's", cap: 5) { route()?.search != nil }
+        let item = try XCTUnwrap(route()).navigationItem
+        let field = try XCTUnwrap(item.searchController).searchBar.searchTextField
+        let list = try XCTUnwrap(p.views.values.first { $0.props["testId"] == "list" }?.scroll)
+        XCTAssertEqual(list.keyboardDismissMode, .interactive)
+        let sampler = KeyboardSampleIOS.install(in: window)
+        var held: CGFloat = 0
+        let tops = Tops { held = max(held, sampler.dismissPadding); return sampler.sample?.frame.minY }
+        waitFor("the window receives touches") { Agent.frontRefusal(window) == nil }
+        // How far the keys' top goes down, and the padding the window held, while a finger drags the scroller from
+        // 200 points above the field to 2 points above its bottom, which is above the keys
+        func dragged() throws -> (followed: CGFloat, held: CGFloat, offset: CGFloat, crossed: CGFloat) {
+            list.setContentOffset(CGPoint(x: 0, y: -list.adjustedContentInset.top), animated: false)
+            item.searchController?.isActive = true
+            try focus(field, in: window, sampler: sampler, touch: touch)
+            let keys = try XCTUnwrap(sampler.sample).frame, shown = field.convert(field.bounds, to: window)
+            print("BARFIELD measured route: realized \(item.searchBarPlacement.rawValue), field \(shown), keys \(keys), window \(window.bounds.size)")
+            XCTAssertTrue(KeyboardDrag.carriedOnKeys(field, keys: keys, in: window),
+                          "realized \(item.searchBarPlacement.rawValue), field \(shown), keys \(keys)")
+            let x = window.bounds.midX, stop = shown.maxY - 2
+            XCTAssertLessThan(stop, keys.minY, "the finger stops above the keys")
+            var request = try TouchRunner.aim(CGPoint(x: x, y: shown.minY - 200), in: window)
+            let end = try TouchRunner.aim(CGPoint(x: x, y: stop), in: window)
+            request.merge(["op": "drag", "to": end["point"]!, "screenTo": end["screen"]!,
+                           "velocity": 150, "press": 0.05, "hold": 0.6]) { _, new in new }
+            held = 0
+            tops.start(at: keys.minY)
+            XCTAssertEqual(try touch.ask(request)["done"] as? Bool, true)
+            tops.stop()
+            waitFor("the drag's end lets the padding go", cap: 5) { sampler.dismissPadding == 0 }
+            return (tops.lowest - keys.minY, held, keys.minY - shown.minY, stop - shown.minY)
+        }
+        let carried = try dragged()
+        XCTAssertEqual(carried.held, carried.offset, accuracy: 0.5, "no padding of its own: the window holds the field's top")
+        XCTAssertGreaterThan(carried.followed, carried.crossed / 2, "the keys follow from the field's top (\(carried))")
+        p.press(try XCTUnwrap(p.views.values.first { $0.props["testId"] == "pad" }).id)
+        waitFor("the scroller's own padding", cap: 5) { p.views.values.first { $0.props["testId"] == "list" }?.style["keyboard_dismiss_padding"]?.number == 300 }
+        let padded = try dragged()
+        XCTAssertEqual(padded.held, 300, accuracy: 0.5, "its own padding, the larger, is the window's (\(padded))")
+    }
+
+    /// Gives `field` the keys and waits until they are up and at rest. Where UIKit shows no keys for a search field
+    /// focused in code (on the iPhone Duo, folded or open), a real tap on the field does, as a finger's does.
+    private func focus(_ field: UITextField, in window: UIWindow, sampler: KeyboardSampleIOS, touch: TouchRunner? = nil) throws {
+        let up = { sampler.sample.map { $0.frame.maxY >= window.bounds.maxY - 0.5 } ?? false }
+        waitFor("the field edits", cap: 5) { field.isFirstResponder || (field.window != nil && field.becomeFirstResponder()) }
+        let until = Date().addingTimeInterval(3)
+        while !up(), Date() < until { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02)) }
+        if !up(), field.window === window, ProcessInfo.processInfo.environment["EXACT_TOUCH_PORT"] != nil {
+            let shown = field.convert(field.bounds, to: window)
+            var tap = try TouchRunner.aim(CGPoint(x: shown.midX, y: shown.midY), in: window)
+            tap["op"] = "tap"
+            XCTAssertEqual(try (touch ?? TouchRunner(self)).ask(tap)["done"] as? Bool, true, "a real tap on the field")
+        }
+        waitFor("the keys are up", cap: 15) { up() }
+        waitForRunLoop(seconds: 1)
     }
 
     private func waitForRunLoop(seconds: TimeInterval) {
