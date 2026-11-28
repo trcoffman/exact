@@ -666,23 +666,7 @@ final class GroupedListView: NSObject, UICollectionViewDelegate {
             c.footerMode = s?.footer == nil ? .none : .supplementary
             #if !os(tvOS)
             if !sidebarList { c.showsSeparators = s?.card ?? true }
-            // Where a row's author wrote the edge under it, a carried row
-            // shows that edge instead of UIKit's line (LLP 1084 D7), as a
-            // hand-built cell hides its separator. A standard cell draws no
-            // authored box, so UIKit's line stays beside one.
-            c.itemSeparatorHandler = { [weak self] path, separator in
-                var separator = separator
-                let rows = self?.section(at: path.section)?.rows ?? []
-                func owned(_ i: Int) -> Bool {
-                    guard i >= 0, i < rows.count else { return false }
-                    return rows[i].authoredEdge && rows[i].custom
-                        || rows[i].nextAuthoredTop && i + 1 < rows.count && rows[i + 1].custom
-                }
-                if owned(path.item) { separator.bottomSeparatorVisibility = .hidden }
-                if owned(path.item - 1) { separator.topSeparatorVisibility = .hidden }
-                if path.item + 1 < rows.count, rows[path.item].custom, let x = self?.lineStart(rows[path.item].view) { separator.bottomSeparatorInsets.leading = x }
-                return separator
-            }
+            c.itemSeparatorHandler = { [weak self] path, separator in self?.separator(separator, at: path) ?? separator }
             #endif
             #if os(iOS)
             // A row that names swipe actions swipes as a hand-built list's
@@ -898,6 +882,7 @@ final class GroupedListView: NSObject, UICollectionViewDelegate {
         if looks { refreshLooks() }
         for cell in collection.visibleCells {
             guard let cell = cell as? GroupedCell, let id = cell.row else { continue }
+            cell.sideReach = plainReach
             carry(id, into: cell)
             interact(cell, id)
         }
@@ -1100,6 +1085,7 @@ final class GroupedListView: NSObject, UICollectionViewDelegate {
         if cell.row != id { cell.restorePressPresentation() }
         cell.row = id
         cell.listInsets = GroupedCell.listInsets(of: host.presenter.views[id], rtl: direction == .forceRightToLeft)
+        cell.sideReach = plainReach
         cell.target = rows[id]?.target
         #if os(iOS)
         cell.toggle = nil // `accessories` gives a toggle row its switch

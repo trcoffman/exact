@@ -71,4 +71,34 @@ extension GroupedCell {
         return (edges("list_cell_margins"), edges("list_background_insets"))
     }
 }
+extension GroupedListView {
+    /// Where a plain list's cells paint on past their frames (`GroupedCell.sideReach`): the side safe area the
+    /// collection reaches over that UIKit does not give it. A list of cards stands clear of it.
+    var plainReach: (left: CGFloat, right: CGFloat) { listAppearance == .plain ? collection.sideBand : (0, 0) }
+
+    #if os(iOS)
+    /// A row's lines. Where its author wrote the edge under it, a carried row shows that edge instead of UIKit's line
+    /// (LLP 1084 D7), as a hand-built cell hides its separator; a standard cell draws no authored box, so UIKit's line
+    /// stays beside one. A custom row's line starts under its content. A plain list's lines run on past the cell over
+    /// the side safe area, to the screen's edge (`plainReach`).
+    func separator(_ separator: UIListSeparatorConfiguration, at path: IndexPath) -> UIListSeparatorConfiguration {
+        var separator = separator
+        let rows = section(at: path.section)?.rows ?? []
+        func owned(_ i: Int) -> Bool {
+            guard i >= 0, i < rows.count else { return false }
+            return rows[i].authoredEdge && rows[i].custom || rows[i].nextAuthoredTop && i + 1 < rows.count && rows[i + 1].custom
+        }
+        if owned(path.item) { separator.bottomSeparatorVisibility = .hidden }
+        if owned(path.item - 1) { separator.topSeparatorVisibility = .hidden }
+        if path.item + 1 < rows.count, rows[path.item].custom, let x = lineStart(rows[path.item].view) { separator.bottomSeparatorInsets.leading = x }
+        let reach = plainReach
+        guard reach != (0, 0) else { return separator }
+        let (leading, trailing) = direction == .forceRightToLeft ? (reach.right, reach.left) : (reach.left, reach.right)
+        separator.topSeparatorInsets.trailing -= trailing
+        separator.bottomSeparatorInsets.trailing -= trailing
+        if separator.bottomSeparatorInsets.leading == 0 { separator.bottomSeparatorInsets.leading -= leading }
+        return separator
+    }
+    #endif
+}
 #endif

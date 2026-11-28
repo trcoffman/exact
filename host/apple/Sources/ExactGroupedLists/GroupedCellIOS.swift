@@ -10,6 +10,15 @@ final class GroupedCell: UICollectionViewListCell {
     var listInsets: (margins: NSDirectionalEdgeInsets?, background: NSDirectionalEdgeInsets?) = (nil, nil) {
         didSet { if listInsets != oldValue { setNeedsUpdateConfiguration() } }
     }
+    /// How far a plain list's cell paints past its frame at its left and right, over the side safe area UIKit does not
+    /// give the list (`GroupedCollectionView.sideBand`): its pressed and selected ground goes there, as a plain list's
+    /// cell runs under the safe area UIKit gives it, while its content, its accessories and its touches stay where the
+    /// list lays them out (LLP 1123 D13, D15). UIKit draws a background configuration only inside the cell, a negative
+    /// inset included, so the strip is a view of the cell's own, behind it, in the ground's colour as it resolves now.
+    var sideReach: (left: CGFloat, right: CGFloat) = (0, 0) {
+        didSet { if sideReach != oldValue { setNeedsUpdateConfiguration() } }
+    }
+    private var groundReach: UIView?
     override func updateConfiguration(using state: UICellConfigurationState) {
         super.updateConfiguration(using: state)
         if let margins = listInsets.margins, var c = contentConfiguration as? UIListContentConfiguration, c.directionalLayoutMargins != margins {
@@ -20,11 +29,30 @@ final class GroupedCell: UICollectionViewListCell {
             b.backgroundInsets = insets
             backgroundConfiguration = b
         }
+        paintGroundReach()
+    }
+    /// The ground past the frame (`sideReach`), in the colour the cell's background resolves to now: none at rest.
+    private func paintGroundReach() {
+        guard sideReach != (0, 0), let ground = backgroundConfiguration?.resolvedBackgroundColor(for: tintColor) else {
+            groundReach?.removeFromSuperview()
+            groundReach = nil
+            return
+        }
+        let reach = groundReach ?? UIView()
+        if groundReach == nil {
+            reach.isUserInteractionEnabled = false
+            reach.accessibilityElementsHidden = true
+            insertSubview(reach, at: 0)
+            groundReach = reach
+        }
+        reach.backgroundColor = ground
+        setNeedsLayout()
     }
     private var activeBounds = CGRect.null
     var refreshActiveOnLayout = false
     override func layoutSubviews() {
         super.layoutSubviews()
+        groundReach?.frame = bounds.inset(by: UIEdgeInsets(top: 0, left: -sideReach.left, bottom: 0, right: -sideReach.right))
         #if os(iOS)
         updateGripActions()
         #endif

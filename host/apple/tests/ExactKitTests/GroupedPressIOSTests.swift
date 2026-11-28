@@ -242,6 +242,50 @@ final class GroupedPressIOSTests: GroupedListFixture {
         XCTAssertTrue(field.isFirstResponder, "the field stays first responder")
     }
 
+    /// A plain list's cell under a side safe area UIKit does not give the list (the folded iPhone Duo's strip) paints
+    /// its pressed ground across that band to the screen's edge, and nothing there at rest (LLP 1123 D13, D15).
+    func testAPlainCellPaintsItsPressedGroundAcrossTheSideBand() throws {
+        guard let scene = hostedWindowScene() else { throw missing("scene", "a window draws only in a scene") }
+        window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 400, height: 100)
+        window.backgroundColor = .white
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let cell = GroupedCell(frame: CGRect(x: 0, y: 0, width: 300, height: 60))
+        window.addSubview(cell)
+        defer { cell.removeFromSuperview() }
+        cell.sideReach = (0, 100)
+        // As a card-less row's press is drawn (`GroupedListView.configure`): UIKit's ground for the state, else none
+        cell.configurationUpdateHandler = { cell, state in
+            cell.backgroundConfiguration = state.isHighlighted ? cell.defaultBackgroundConfiguration().updated(for: state) : .clear()
+        }
+        // How far from white the window draws (350, 30), in the band past the cell's frame
+        func shade() throws -> Int {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            }
+            var rgba = [UInt8](repeating: 0, count: 4)
+            let context = try XCTUnwrap(CGContext(data: &rgba, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            let picture = try XCTUnwrap(image.cgImage)
+            context.draw(picture, in: CGRect(x: -350, y: -(CGFloat(picture.height) - 31), width: CGFloat(picture.width), height: CGFloat(picture.height)))
+            return 255 - Int(rgba[0])
+        }
+        cell.layoutIfNeeded()
+        XCTAssertLessThan(try shade(), 4, "at rest the band shows what is behind")
+        cell.forcedPressed = true
+        waitFor("the pressed configuration", late: 1, cap: 2) { cell.configurationState.isHighlighted }
+        waitForMainQueue()
+        cell.layoutIfNeeded()
+        XCTAssertGreaterThan(try shade(), 8, "pressed, the cell's ground reaches across the band (the cell clips \(cell.clipsToBounds || cell.layer.masksToBounds), its ground \(String(describing: cell.backgroundConfiguration?.resolvedBackgroundColor(for: cell.tintColor))))")
+        cell.sideReach = (0, 0)
+        waitForMainQueue()
+        cell.layoutIfNeeded()
+        XCTAssertLessThan(try shade(), 4, "with no band to reach, the ground stays in the cell")
+    }
+
     func testHighlightedTranslationFollowsBoundsIncludingAnInitiallyEmptyCell() throws {
         window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
         window.makeKeyAndVisible()
