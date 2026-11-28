@@ -313,7 +313,7 @@ final class RouteController: UIViewController, UIScrollViewDelegate {
     /// material is the ground (`NavigationHosting.showsAsSidebar`; LLP 1127 D3).
     private var groundIsSidebar: Bool {
         #if os(iOS)
-        return splitViewController?.primaryBackgroundStyle == .sidebar && host?.presenter.navigation.showsAsSidebar(node) == true
+        return host?.presenter.navigation.sidebarMaterial(node) == true
         #else
         return false
         #endif

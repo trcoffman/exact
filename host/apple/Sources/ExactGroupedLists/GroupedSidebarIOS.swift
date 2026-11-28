@@ -51,7 +51,7 @@ extension GroupedListView {
     /// edge takes this one too.
     var sidebarGround: UIColor? {
         #if os(iOS)
-        sidebar ? .clear : authoredSidebar ? .secondarySystemBackground : nil
+        material ? .clear : authoredSidebar ? .secondarySystemBackground : nil
         #else
         nil
         #endif
@@ -67,6 +67,10 @@ extension GroupedListView {
         return row.subtitle ? .subtitleCell() : row.secondary != nil ? .valueCell() : .cell()
     }
 
+    /// Whether UIKit's sidebar material is the list's ground (`NavigationHosting.sidebarMaterial`): its look and its
+    /// selection are the sidebar's while it shows as one (`sidebar`), its ground the material's only under that style.
+    var material: Bool { host.presenter.navigation.sidebarMaterial(owner) }
+
     /// Whether the list shows as UIKit's sidebar now
     /// (`NavigationHosting.showsAsSidebar`); whether that changed since its last update. An authored sidebar keeps
     /// its layout through the change, which drops or restores only its rows' disclosure chevrons.
@@ -74,11 +78,8 @@ extension GroupedListView {
         let beside = host.presenter.navigation.showsAsSidebar(owner)
         guard beside != sidebar else { return false }
         sidebar = beside
-        // Its own box and its hem leave the compiler's ground out beside the detail, and take it back
+        // Its own box leaves the compiler's ground out beside the detail, and takes it back
         owner.groundChanged()
-        #if os(iOS)
-        skirtKey = []
-        #endif
         return true
     }
 

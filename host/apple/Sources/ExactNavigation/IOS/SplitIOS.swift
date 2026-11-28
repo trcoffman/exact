@@ -75,6 +75,8 @@ final class SplitIOS: NSObject, UISplitViewControllerDelegate {
     private var told: Showing?
     private struct Showing: Equatable {
         let collapsed: Bool, mode: UISplitViewController.DisplayMode, nested: Bool
+        // The list column's ground follows the style, which an embedder may change in place (LLP 1127 D3)
+        let style: UISplitViewController.BackgroundStyle
     }
     /// UIKit's expansion or collapse, from the question it asks the delegate
     /// until it says it is done (`moving`).
@@ -267,7 +269,7 @@ final class SplitIOS: NSObject, UISplitViewControllerDelegate {
     /// UIKit ended without saying so ends here, its stack shown.
     private func laidOut() {
         if move != nil, !moving || (move == .collapsing && controller.isCollapsed && controller.transitionCoordinator == nil) { settle() }
-        let now = Showing(collapsed: controller.isCollapsed, mode: controller.displayMode, nested: nested)
+        let now = Showing(collapsed: controller.isCollapsed, mode: controller.displayMode, nested: nested, style: controller.primaryBackgroundStyle)
         guard now != told else { return }
         told = now
         DispatchQueue.main.async { [weak self] in self?.changed() }

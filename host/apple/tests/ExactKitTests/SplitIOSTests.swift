@@ -439,13 +439,15 @@ final class SplitIOSTests: XCTestCase {
             until("nothing paints a ground over the sidebar") { grounds() == [0, 0, 0, 0] }
             try assertShowsThrough(root, split)
         }
-        // A split whose embedder sets another background style keeps the route's and the list's grounds
-        split.controller.primaryBackgroundStyle = .none
-        split.controller.traitOverrides.horizontalSizeClass = .compact
-        until("collapsed") { split.controller.isCollapsed && !agent.nativeInFlight() }
-        split.controller.traitOverrides.horizontalSizeClass = .regular
-        until("expanded") { !split.controller.isCollapsed && !agent.nativeInFlight() }
-        until("the route and its list keep their grounds under the style .none") { grounds()[0] == 1 && grounds()[1] == 1 }
+        // An embedder that sets another background style in place, the split expanded and no batch applied, has
+        // the route's and the list's grounds again; set back, the material
+        for style in [UISplitViewController.BackgroundStyle.none, .sidebar] {
+            split.controller.primaryBackgroundStyle = style
+            split.controller.view.setNeedsLayout()
+            split.controller.view.layoutIfNeeded()
+            let material = style == .sidebar
+            until("the grounds under the style \(style.rawValue)") { grounds() == (material ? [0, 0, 0, 0] : [1, 1, 1, 1]) }
+        }
     }
 
     /// Below the list's rows, the sidebar column shows what lies under it, through UIKit's material: its pixel

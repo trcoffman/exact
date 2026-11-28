@@ -566,7 +566,7 @@ final class GroupedListView: NSObject, UICollectionViewDelegate {
     /// The list's background past the viewport's edges (`hem`), and the
     /// list's colours it was painted from.
     private var skirt: UIView?
-    var skirtKey: [CGColor?] = []
+    private var skirtKey: [CGColor?] = []
     #endif
     /// Whether `view` is this list's background past the viewport's edges.
     func owns(skirt view: UIView) -> Bool {
@@ -808,7 +808,7 @@ final class GroupedListView: NSObject, UICollectionViewDelegate {
         #if os(iOS)
         // The collection view's own background shows through a clear section ground and below a short list, and UIKit
         // gives it the appearance's ground only for a layout with none of its own, so it is set here.
-        let ground: UIColor? = sidebar ? nil : writesGround ? .clear : platformGround
+        let ground: UIColor? = material ? nil : writesGround ? .clear : platformGround
         if collection.backgroundColor != ground { collection.backgroundColor = ground }
         #endif
         // An unchanged snapshot can reset UIKit's estimated geometry and
@@ -1009,7 +1009,7 @@ final class GroupedListView: NSObject, UICollectionViewDelegate {
             return made
         }()
         // The list's own background in each appearance, as its layer paints it: the author's, else the platform's.
-        let sides = [owner.cgColor("background_color", dark: false), owner.cgColor("background_color", dark: true)]
+        let sides = [owner.cgColor("background_color", dark: false), owner.cgColor("background_color", dark: true), material ? UIColor.clear.cgColor : nil]
         if sides != skirtKey || view.backgroundColor == nil {
             skirtKey = sides
             view.backgroundColor = UIColor { [weak self, weak owner] traits in

@@ -214,6 +214,7 @@ extension NavigationHost {
         // and its route paints UIKit's sidebar material as its ground or its own backdrop (LLP 1127 D3)
         presenter.groupedLists?.sync(changed: nil)
         split.paintSidebar()
+        if let list = split.listNode { presenter.views[list]?.groundChanged() }
         runHeldSync()
     }
 
@@ -273,6 +274,10 @@ extension NavigationHost {
     /// expanded: UIKit's sidebar, which keeps its look while UIKit hides it.
     func showsAsSidebar(_ view: UIView) -> Bool {
         sidebar(containing: view) != nil
+    }
+
+    func sidebarMaterial(_ view: UIView) -> Bool {
+        sidebar(containing: view)?.controller.primaryBackgroundStyle == .sidebar
     }
 
     private func sidebar(containing view: UIView) -> SplitIOS? {

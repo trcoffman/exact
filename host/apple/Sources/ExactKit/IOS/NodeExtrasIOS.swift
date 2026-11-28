@@ -679,12 +679,8 @@ extension NodeView {
     /// there (LLP 1127 D3).
     package var groundIsSidebar: Bool {
         #if os(iOS)
-        guard kind == "list" || props["navigationKey"] != nil, !wrote("background_color"),
-              presenter?.navigation.showsAsSidebar(self) == true else { return false }
-        // The split's own style decides, which an embedder may set to another through the navigation hatch
-        var responder: UIResponder? = self
-        while let r = responder, !(r is UIViewController) { responder = r.next }
-        return (responder as? UIViewController)?.splitViewController?.primaryBackgroundStyle == .sidebar
+        guard kind == "list" || props["navigationKey"] != nil, !wrote("background_color") else { return false }
+        return presenter?.navigation.sidebarMaterial(self) == true
         #else
         return false
         #endif
