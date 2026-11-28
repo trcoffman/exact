@@ -1,0 +1,8 @@
+{
+  "$schema": "../../scripts/app.schema.json",
+  "name": "Drag Spring Fixture", "short_name": "Drag Spring", "id": "com.exact.drag-spring-fixture",
+  "start_url": "/", "display": "standalone",
+  "app": { "id": "com.exact.drag-spring-fixture", "name": "Drag Spring Fixture" },
+  "host": { "web": {}, "android": {} },
+  "deploy": { "store": { "web": "0", "android": "0" } }
+}
