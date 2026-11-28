@@ -108,6 +108,7 @@ impl Collection {
         };
         self.scrolling = fill.scrolling;
         self.reveal_shown(u);
+        self.note_settled();
         Ok(Some(edge))
     }
 

@@ -192,6 +192,35 @@ fn a_card_that_is_not_displayed_has_no_gap_around_it() {
     assert_eq!(at(&r, 4).map(|s| s.1), Some(4.0 * 114.0));
 }
 
+/// @ref LLP 1010 §6.12 — a host measures no wrapper it does not lay out
+/// (UIKit skips a hidden view), so a list settles on the rows it displays:
+/// a mounted row that is not displayed takes no room and holds nothing back.
+#[test]
+fn a_list_settles_without_a_measurement_of_a_row_it_does_not_display() {
+    let mut r = boot(
+        r#"component App
+  view
+    list virtualized=true display="flex" width=320 height=130 overflow-x="scroll" overflow-y="hidden" estimated-item-width=100 gap=14
+      for x in range(1000) key=x
+        view width=100 height=100 flex-shrink=0 display=(x == 1 || x == 3 ? "none" : "flex")
+"#,
+    );
+    r.collection_feedback(report(&r, 0.0, None)).unwrap();
+    for _ in 0..8 {
+        let rows = r.collections()[0].rows.clone();
+        let mut f = report(&r, 0.0, Some(100.0));
+        f.measurements = (f.measurements.into_iter().zip(&rows))
+            .filter(|(_, row)| row.index != 1 && row.index != 3)
+            .map(|(m, _)| m)
+            .collect();
+        r.collection_feedback(f).unwrap();
+        if r.collections()[0].live {
+            break;
+        }
+    }
+    assert!(r.collections()[0].live, "settled on its displayed rows");
+}
+
 /// A new gap moves the shown cards, and a hidden card, measured at nothing,
 /// takes none.
 #[test]
