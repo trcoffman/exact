@@ -44,12 +44,14 @@ extension GroupedListView {
         #endif
     }
 
-    /// UIKit's ground for an authored sidebar: `secondarySystemBackground` in both appearances, as UIKit gives a
-    /// sidebar list's collection view at its first layout. The sheet's ground is the plain list's, for the hosts with no
-    /// sidebar list, so the hem past a viewport's edge takes this one too.
+    /// UIKit's ground for a sidebar list: beside the detail none, where the split's sidebar material is the ground, as a
+    /// hand-built split clears its lists there (LLP 1127 D3); elsewhere, for an authored sidebar,
+    /// `secondarySystemBackground` in both appearances, as UIKit gives a sidebar list's collection view at its first
+    /// layout. The sheet's ground is the plain list's, for the hosts with no sidebar list, so the hem past a viewport's
+    /// edge takes this one too.
     var sidebarGround: UIColor? {
         #if os(iOS)
-        authoredSidebar ? .secondarySystemBackground : nil
+        sidebar ? .clear : authoredSidebar ? .secondarySystemBackground : nil
         #else
         nil
         #endif
@@ -72,6 +74,11 @@ extension GroupedListView {
         let beside = host.presenter.navigation.showsAsSidebar(owner)
         guard beside != sidebar else { return false }
         sidebar = beside
+        // Its own box and its hem leave the compiler's ground out beside the detail, and take it back
+        owner.groundChanged()
+        #if os(iOS)
+        skirtKey = []
+        #endif
         return true
     }
 

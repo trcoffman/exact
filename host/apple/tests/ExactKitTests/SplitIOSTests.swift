@@ -406,6 +406,79 @@ final class SplitIOSTests: XCTestCase {
         }
     }
 
+    /// LLP 1127 D3: beside the detail, the list's route and its list paint
+    /// no ground where their author painted none (the grouped background the
+    /// compiler gives them is no author's), so UIKit's sidebar material is
+    /// their ground, as a hand-built split clears its lists there. Collapsed,
+    /// the route is a page on its grouped background again; expanded once
+    /// more, clear again.
+    func testTheSidebarsRouteShowsUIKitsSidebarMaterial() throws {
+        guard hostedWindowScene() != nil else { throw missing("scene", "drawing the window to read its pixels needs the hosted app") }
+        let session = try boot(size: CGSize(width: 1100, height: 800), width: .regular)
+        let agent = Agent(session: session)
+        let split = try split(session)
+        XCTAssertEqual(split.controller.primaryBackgroundStyle, .sidebar)
+        let root = try XCTUnwrap(split.list.stackRoutes.first as? RouteController)
+        let list = try node(session, "books")
+        let alpha = { (color: CGColor?) -> CGFloat in color?.alpha ?? 0 }
+        // The grounds a route on the compiler's grouped background paints: the controller's backdrop, the route's own
+        // box, the list's own box and its collection view
+        let grounds = { () -> [CGFloat] in
+            let collection = list.subviews.compactMap { $0 as? UICollectionView }.first
+            return [root.surface.backgroundColor?.resolvedColor(with: root.traitCollection).cgColor, root.node.layer.backgroundColor,
+                    list.layer.backgroundColor, collection?.backgroundColor?.resolvedColor(with: root.traitCollection).cgColor].map(alpha)
+        }
+        for width in [UIUserInterfaceSizeClass.regular, .compact, .regular] {
+            split.controller.traitOverrides.horizontalSizeClass = width
+            let collapsed = width == .compact
+            until(collapsed ? "collapsed" : "expanded") { split.controller.isCollapsed == collapsed && !agent.nativeInFlight() }
+            if collapsed {
+                until("the list's route is a page on its grouped background") { grounds()[0] == 1 && grounds()[1] == 1 }
+                continue
+            }
+            until("nothing paints a ground over the sidebar") { grounds() == [0, 0, 0, 0] }
+            try assertShowsThrough(root, split)
+        }
+        // A split whose embedder sets another background style keeps the route's and the list's grounds
+        split.controller.primaryBackgroundStyle = .none
+        split.controller.traitOverrides.horizontalSizeClass = .compact
+        until("collapsed") { split.controller.isCollapsed && !agent.nativeInFlight() }
+        split.controller.traitOverrides.horizontalSizeClass = .regular
+        until("expanded") { !split.controller.isCollapsed && !agent.nativeInFlight() }
+        until("the route and its list keep their grounds under the style .none") { grounds()[0] == 1 && grounds()[1] == 1 }
+    }
+
+    /// Below the list's rows, the sidebar column shows what lies under it, through UIKit's material: its pixel
+    /// changes with a colour laid under the column, in light and in dark.
+    private func assertShowsThrough(_ root: RouteController, _ split: SplitIOS) throws {
+        let window = try XCTUnwrap(root.view.window)
+        let column = root.view.convert(root.view.bounds, to: window)
+        let secondary = try XCTUnwrap(split.controller.viewController(for: .secondary)?.view)
+        let under = UIView(frame: secondary.convert(column, from: window))
+        secondary.addSubview(under)
+        defer { under.removeFromSuperview(); window.overrideUserInterfaceStyle = .unspecified }
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            window.overrideUserInterfaceStyle = style
+            var seen: [[UInt8]] = []
+            for colour in [UIColor.systemRed, .systemBlue] {
+                under.backgroundColor = colour
+                var drawn = false
+                let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in drawn = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+                XCTAssertTrue(drawn, "the window is drawn")
+                seen.append(pixel(image, at: CGPoint(x: column.midX, y: column.maxY - 40)))
+            }
+            XCTAssertEqual(seen.map(\.count), [3, 3])
+            XCTAssertNotEqual(seen[0], seen[1], "style \(style.rawValue): the sidebar shows what lies under it")
+        }
+    }
+
+    /// The red, green and blue of `image`'s pixel at `point`, in points.
+    private func pixel(_ image: UIImage, at point: CGPoint) -> [UInt8] {
+        guard let cg = image.cgImage, let data = cg.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return [] }
+        let i = Int(point.y * image.scale) * cg.bytesPerRow + Int(point.x * image.scale) * (cg.bitsPerPixel / 8)
+        return [bytes[i], bytes[i + 1], bytes[i + 2]]
+    }
+
     /// LLP 1127 D8: with the detail alone and nothing selected, nothing of
     /// the split is live: the list, the stack's top, shows under the empty
     /// detail and is told so.

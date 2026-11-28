@@ -96,7 +96,7 @@ final class SplitIOS: NSObject, UISplitViewControllerDelegate {
         #endif
         controller.delegate = self
         #if os(iOS)
-        // The list's column is a sidebar, in UIKit's style for one, as SwiftUI's split sets it (LLP 1127 D7)
+        // The list's column is a sidebar, in UIKit's style for one, as SwiftUI's split sets it (LLP 1127 D3)
         controller.primaryBackgroundStyle = .sidebar
         #endif
         (controller as? SplitController)?.laidOut = { [weak self] in self?.laidOut() }
@@ -121,6 +121,11 @@ final class SplitIOS: NSObject, UISplitViewControllerDelegate {
     /// Whether N1's routes are in the stack UIKit shows: in their column, or
     /// nested in N0. Collapsed, a pop of N1 off N0 leaves its routes in it.
     var showsDetail: Bool { moving || !controller.isCollapsed || nested }
+    /// Paint the list column's root route's backdrop again, which follows whether the split shows it as its sidebar
+    /// (LLP 1127 D3), after UIKit or a write changed what the column holds or how the split shows it.
+    func paintSidebar() {
+        (list.stackRoutes.first as? RouteController)?.paintBackdrop()
+    }
     /// The routes N1 holds.
     var detailRoutes: [RouteController] { detail.stackRoutes.compactMap { $0 as? RouteController } }
     /// The controller whose top the person sees.
